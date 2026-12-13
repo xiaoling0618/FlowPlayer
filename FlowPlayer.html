@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FlowPlayer 星空版</title>
+    <style>
+        :root {
+            --primary: #00d2ff;
+            --secondary: #3a7bd5;
+            --bg-dark: #0f0c29;
+            --glass: rgba(255, 255, 255, 0.08);
+            --border: rgba(255, 255, 255, 0.1);
+            --text: #ffffff;
+            --eq-bg: rgba(0, 0, 0, 0.4); /* 加深一点背景以突出星星 */
+            --danger: #ff4757;
+        }
+
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(to bottom, #020111 10%, #191621 90%); /* 更深邃的夜空蓝黑渐变 */
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* --- 星空背景核心样式 --- */
+        .stars-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            opacity: 0;
+            animation: twinkle var(--duration) ease-in-out infinite;
+            animation-delay: var(--delay);
+        }
+
+        @keyframes twinkle {
+            0% { opacity: 0; transform: scale(0.5); }
+            50% { opacity: var(--max-opacity); transform: scale(1); }
+            100% { opacity: 0; transform: scale(0.5); }
+        }
+
+        /* 可选：添加极其缓慢的漂浮感 */
+        .star.float {
+            animation: twinkleAndFloat var(--duration) ease-in-out infinite;
+        }
+
+        @keyframes twinkleAndFloat {
+            0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+            50% { opacity: var(--max-opacity); transform: translate(var(--move-x), var(--move-y)) scale(1); }
+            100% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 1000px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            z-index: 1;
+        }
+
+        header { text-align: center; margin-bottom: 10px; }
+        
+        .logo {
+            font-size: 2.2rem;
+            font-weight: 900;
+            margin: 0;
+            letter-spacing: 2px;
+            background: linear-gradient(to right, #fff, var(--primary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 210, 255, 0.3);
+        }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5); /* 加深阴影增加层次感 */
+        }
+
+        .video-wrapper {
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            aspect-ratio: 16/9;
+            position: relative;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+        video { width: 100%; height: 100%; object-fit: contain; transition: filter 0.2s ease; }
+
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .btn-group { display: flex; gap: 10px; }
+
+        .btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn:not(.btn-primary):hover {
+            background: rgba(255,255,255,0.15);
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+            transform: translateY(-1px);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--secondary), var(--primary));
+            border: none;
+            box-shadow: 0 4px 15px rgba(0, 210, 255, 0.2);
+        }
+        .btn-primary:hover {
+            box-shadow: 0 0 25px rgba(0, 210, 255, 0.6);
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+        .btn:active { transform: scale(0.95) !important; }
+        .btn.active-toggle {
+            background: rgba(0, 210, 255, 0.2);
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        input[type="file"] { display: none; }
+
+        /* --- 通用面板样式 --- */
+        .panel {
+            margin-top: 15px;
+            padding: 25px;
+            background: var(--eq-bg);
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.05);
+            display: none;
+            animation: slideDown 0.3s ease-out;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        .panel.active { display: block; }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 15px;
+        }
+        .panel-title { 
+            font-weight: bold; 
+            color: var(--primary); 
+            font-size: 18px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* --- EQ 特定样式 --- */
+        .eq-presets {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 5px;
+            scrollbar-width: none;
+        }
+        .eq-presets::-webkit-scrollbar { display: none; }
+
+        .preset-btn {
+            background: transparent;
+            border: 1px solid #444;
+            color: #aaa;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: 0.2s;
+        }
+        .preset-btn.active {
+            background: var(--primary);
+            color: #000;
+            border-color: var(--primary);
+            font-weight: bold;
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.4);
+        }
+        .preset-btn:hover { border-color: #888; color: #fff; }
+
+        .sliders-scroll-area {
+            width: 100%;
+            overflow-x: auto;
+            padding-bottom: 15px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.2) transparent;
+        }
+        .sliders-scroll-area::-webkit-scrollbar { height: 6px; }
+        .sliders-scroll-area::-webkit-scrollbar-track { background: transparent; }
+        .sliders-scroll-area::-webkit-scrollbar-thumb {
+            background-color: rgba(255,255,255,0.2);
+            border-radius: 10px;
+        }
+
+        .sliders-container {
+            display: flex;
+            justify-content: flex-start;
+            gap: 12px;
+            min-width: min-content;
+            padding: 10px 5px;
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 40px;
+            position: relative;
+        }
+
+        .db-value {
+            font-size: 11px;
+            font-family: monospace;
+            margin-bottom: 8px;
+            height: 14px;
+            color: #888;
+            transition: color 0.2s;
+        }
+        .db-value.pos { color: #00ff88; text-shadow: 0 0 5px rgba(0,255,136,0.3); }
+        .db-value.neg { color: #ff4d4d; text-shadow: 0 0 5px rgba(255,77,77,0.3); }
+
+        .track-area {
+            height: 140px;
+            width: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            margin: 5px 0;
+        }
+
+        .zero-line {
+            position: absolute;
+            top: 50%;
+            left: -10px;
+            right: -10px;
+            height: 1px;
+            background: rgba(255,255,255,0.3);
+            border-top: 1px dashed rgba(255,255,255,0.5);
+            z-index: 0;
+        }
+        .zero-label {
+            position: absolute;
+            right: -25px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 9px;
+            color: #555;
+        }
+
+        .vertical-slider {
+            appearance: none;
+            width: 140px;
+            height: 4px;
+            background: transparent;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-90deg);
+            cursor: pointer;
+            z-index: 2;
+            margin: 0;
+        }
+
+        .vertical-slider::-webkit-slider-thumb {
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 0 10px var(--primary);
+            border: 2px solid var(--primary);
+            cursor: grab;
+            transition: transform 0.1s;
+        }
+        .vertical-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: var(--primary);
+        }
+
+        .freq-label {
+            margin-top: 8px;
+            font-size: 10px;
+            color: #aaa;
+            font-weight: 500;
+        }
+
+        /* --- 画质调节特定样式 --- */
+        .video-adjust-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .adjust-item {
+            background: rgba(255,255,255,0.03);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .adjust-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 13px;
+            color: #ccc;
+        }
+
+        .adjust-slider {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            appearance: none;
+            outline: none;
+        }
+        .adjust-slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--primary);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.5);
+        }
+
+        /* --- 播放列表样式 --- */
+        .playlist-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            background: rgba(0,0,0,0.2);
+            border-radius: 12px 12px 0 0;
+        }
+        .playlist-title { font-size: 14px; font-weight: bold; color: #aaa; }
+        
+        .playlist {
+            max-height: 200px;
+            overflow-y: auto;
+            background: rgba(0,0,0,0.1);
+            border-radius: 0 0 12px 12px;
+        }
+        .playlist-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 13px;
+            color: #ccc;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            transition: 0.2s;
+        }
+        .playlist-item:hover { background: rgba(255,255,255,0.05); color: #fff; }
+        .playlist-item.active { 
+            color: var(--primary); 
+            border-left: 3px solid var(--primary); 
+            padding-left: 12px; 
+            background: rgba(0, 210, 255, 0.05);
+        }
+        .playlist-item .remove-btn {
+            color: #666;
+            font-size: 16px;
+            padding: 0 5px;
+        }
+        .playlist-item .remove-btn:hover { color: var(--danger); }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 10px 20px;
+            border-radius: 30px; font-size: 14px; opacity: 0; transition: 0.3s;
+            pointer-events: none; z-index: 100; border: 1px solid #333;
+        }
+        .toast.show { opacity: 1; }
+
+        @media (max-width: 600px) {
+            .logo { font-size: 1.8rem; }
+            .slider-group { width: 35px; }
+            .track-area { height: 120px; }
+            .vertical-slider { width: 120px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 星空容器 -->
+    <div class="stars-container" id="starsContainer"></div>
+
+    <div class="app-container">
+        <header>
+            <h1 class="logo">FlowPlayer</h1>
+        </header>
+
+        <div class="card">
+            <div class="video-wrapper">
+                <video id="mainVideo" controls autoplay playsinline webkit-playsinline preload="auto">
+                    请加载视频文件
+                </video>
+            </div>
+
+            <div class="controls">
+                <div class="btn-group">
+                    <label class="btn btn-primary">
+                        📂 选择视频
+                        <input type="file" id="fileInput" accept="video/*" multiple>
+                    </label>
+                    <button class="btn" id="pipBtn">📺 画中画</button>
+                </div>
+                
+                <div class="btn-group">
+                    <button class="btn" id="toggleEqBtn">
+                        🎵 音效均衡器
+                    </button>
+                    <button class="btn" id="toggleVideoBtn">
+                        🎨 画质调节
+                    </button>
+                </div>
+            </div>
+
+            <!-- 音效均衡器面板 -->
+            <div class="panel" id="eqPanel">
+                <div class="panel-header">
+                    <span class="panel-title">音效均衡器</span>
+                    <div class="eq-presets" id="presetContainer"></div>
+                </div>
+                
+                <div class="sliders-scroll-area">
+                    <div class="sliders-container" id="slidersContainer"></div>
+                </div>
+                
+                <div style="text-align:center; margin-top:20px;">
+                    <button class="btn" style="padding:6px 20px; font-size:12px;" id="resetEqBtn">恢复默认 (Flat)</button>
+                </div>
+            </div>
+
+            <!-- 画质调节面板 -->
+            <div class="panel" id="videoPanel">
+                <div class="panel-header">
+                    <span class="panel-title">画质增强</span>
+                    <button class="btn" style="padding:6px 15px; font-size:12px;" id="resetVideoBtn">重置画质</button>
+                </div>
+                
+                <div class="video-adjust-grid">
+                    <div class="adjust-item">
+                        <div class="adjust-label">
+                            <span>亮度 (Brightness)</span>
+                            <span id="val-brightness">100%</span>
+                        </div>
+                        <input type="range" class="adjust-slider" id="range-brightness" min="0" max="200" value="100">
+                    </div>
+
+                    <div class="adjust-item">
+                        <div class="adjust-label">
+                            <span>对比度 (Contrast)</span>
+                            <span id="val-contrast">100%</span>
+                        </div>
+                        <input type="range" class="adjust-slider" id="range-contrast" min="0" max="200" value="100">
+                    </div>
+
+                    <div class="adjust-item">
+                        <div class="adjust-label">
+                            <span>饱和度 (Saturation)</span>
+                            <span id="val-saturate">100%</span>
+                        </div>
+                        <input type="range" class="adjust-slider" id="range-saturate" min="0" max="200" value="100">
+                    </div>
+
+                    <div class="adjust-item">
+                        <div class="adjust-label">
+                            <span>色温/色调 (Hue)</span>
+                            <span id="val-hue">0deg</span>
+                        </div>
+                        <input type="range" class="adjust-slider" id="range-hue" min="-180" max="180" value="0">
+                    </div>
+                    
+                    <div class="adjust-item">
+                        <div class="adjust-label">
+                            <span>背景模糊 (Blur)</span>
+                            <span id="val-blur">0px</span>
+                        </div>
+                        <input type="range" class="adjust-slider" id="range-blur" min="0" max="20" value="0" step="0.5">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 播放列表区域 -->
+        <div class="card" style="padding: 0; overflow: hidden;">
+            <div class="playlist-header">
+                <span class="playlist-title">播放列表</span>
+            </div>
+            <div class="playlist" id="playlistContainer">
+                <div style="padding:20px; text-align:center; color:#555;">等待导入...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">提示</div>
+
+    <script>
+        // --- 星空生成逻辑 ---
+        function createStars() {
+            const container = document.getElementById('starsContainer');
+            const starCount = 150; // 星星数量
+            
+            for (let i = 0; i < starCount; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                
+                // 随机位置
+                const x = Math.random() * 100;
+                const y = Math.random() * 100;
+                
+                // 随机大小 (1px - 2px)
+                const size = Math.random() * 1.5 + 0.5;
+                
+                // 随机动画时长 (2s - 8s)
+                const duration = Math.random() * 6 + 2;
+                
+                // 随机延迟
+                const delay = Math.random() * 5;
+                
+                // 随机最大透明度 (0.3 - 0.9)
+                const opacity = Math.random() * 0.6 + 0.3;
+
+                // 随机微小位移 (用于漂浮效果)
+                const moveX = (Math.random() - 0.5) * 10 + 'px';
+                const moveY = (Math.random() - 0.5) * 10 + 'px';
+
+                star.style.left = `${x}%`;
+                star.style.top = `${y}%`;
+                star.style.width = `${size}px`;
+                star.style.height = `${size}px`;
+                star.style.setProperty('--duration', `${duration}s`);
+                star.style.setProperty('--delay', `${delay}s`);
+                star.style.setProperty('--max-opacity', opacity);
+                star.style.setProperty('--move-x', moveX);
+                star.style.setProperty('--move-y', moveY);
+
+                // 约30%的星星带有轻微漂浮效果
+                if (Math.random() > 0.7) {
+                    star.classList.add('float');
+                }
+
+                container.appendChild(star);
+            }
+        }
+
+        const videoPlayer = document.getElementById('mainVideo');
+        const fileInput = document.getElementById('fileInput');
+        const playlistContainer = document.getElementById('playlistContainer');
+        const toggleEqBtn = document.getElementById('toggleEqBtn');
+        const toggleVideoBtn = document.getElementById('toggleVideoBtn');
+        const eqPanel = document.getElementById('eqPanel');
+        const videoPanel = document.getElementById('videoPanel');
+        const toast = document.getElementById('toast');
+        
+        let playlist = []; // 当前内存中的 File 对象数组
+        let currentIdx = 0;
+        let audioCtx, source, filters = [];
+        let isAudioInit = false;
+        
+        // 防花屏逻辑
+        let lastPauseTime = 0;
+        const PAUSE_THRESHOLD = 5000;
+
+        const freqBands = [
+            { freq: 30, label: '30' }, { freq: 60, label: '60' }, { freq: 125, label: '125' },
+            { freq: 250, label: '250' }, { freq: 500, label: '500' }, { freq: 1000, label: '1k' },
+            { freq: 2000, label: '2k' }, { freq: 4000, label: '4k' }, { freq: 8000, label: '8k' },
+            { freq: 12000, label: '12k' }, { freq: 14000, label: '14k' }, { freq: 16000, label: '16k' },
+            { freq: 18000, label: '18k' }, { freq: 20000, label: '20k' }, { freq: 22000, label: '22k' }
+        ];
+
+        const presets = {
+            '默认': [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+            '流行': [-2,-1,0,2,4,3,1,0,-1,-2,-3,-3,-4,-4,-5],
+            '摇滚': [5,4,2,0,-1,0,2,3,4,3,2,1,0,0,0],
+            '爵士': [3,2,1,0,-1,0,1,2,2,1,0,0,0,0,0],
+            '重低音': [6,5,4,2,0,0,0,0,0,0,0,0,0,0,0],
+            '人声': [-3,-2,-1,0,3,5,4,2,0,-1,-2,-3,-4,-5,-6],
+            '电子': [4,3,1,-1,-2,0,2,3,4,5,4,3,2,1,0]
+        };
+
+        // --- 初始化 UI ---
+        function initEqUI() {
+            const sliderContainer = document.getElementById('slidersContainer');
+            const presetContainer = document.getElementById('presetContainer');
+
+            freqBands.forEach((band, index) => {
+                const group = document.createElement('div');
+                group.className = 'slider-group';
+                
+                const dbValue = document.createElement('div');
+                dbValue.className = 'db-value';
+                dbValue.id = `db-${index}`;
+                dbValue.textContent = '0';
+
+                const trackArea = document.createElement('div');
+                trackArea.className = 'track-area';
+                
+                const zeroLine = document.createElement('div');
+                zeroLine.className = 'zero-line';
+                const zeroLabel = document.createElement('div');
+                zeroLabel.className = 'zero-label';
+                zeroLabel.textContent = '0';
+                zeroLine.appendChild(zeroLabel);
+
+                const range = document.createElement('input');
+                range.type = 'range';
+                range.min = -12;
+                range.max = 12;
+                range.value = 0;
+                range.step = 1;
+                range.className = 'vertical-slider';
+                range.dataset.index = index;
+                
+                range.addEventListener('input', (e) => {
+                    const val = parseInt(e.target.value);
+                    updateDbDisplay(dbValue, val);
+                    updateFilter(index, val);
+                    clearActivePreset();
+                    saveSettings(); // 自动保存
+                });
+
+                trackArea.appendChild(zeroLine);
+                trackArea.appendChild(range);
+
+                const label = document.createElement('div');
+                label.className = 'freq-label';
+                label.textContent = band.label;
+
+                group.appendChild(dbValue);
+                group.appendChild(trackArea);
+                group.appendChild(label);
+                sliderContainer.appendChild(group);
+            });
+
+            Object.keys(presets).forEach(key => {
+                const btn = document.createElement('button');
+                btn.className = 'preset-btn';
+                btn.textContent = key;
+                btn.onclick = () => applyPreset(key, btn);
+                presetContainer.appendChild(btn);
+            });
+        }
+
+        function updateDbDisplay(element, val) {
+            element.textContent = val > 0 ? `+${val}` : val;
+            element.className = 'db-value ' + (val > 0 ? 'pos' : (val < 0 ? 'neg' : ''));
+        }
+
+        // --- 音频核心 ---
+        function initAudioContext() {
+            if (isAudioInit) return;
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+                source = audioCtx.createMediaElementSource(videoPlayer);
+                filters = freqBands.map(band => {
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'peaking';
+                    filter.frequency.value = band.freq;
+                    filter.Q.value = 1.4;
+                    filter.gain.value = 0;
+                    return filter;
+                });
+                source.connect(filters[0]);
+                for (let i = 0; i < filters.length - 1; i++) {
+                    filters[i].connect(filters[i+1]);
+                }
+                filters[filters.length - 1].connect(audioCtx.destination);
+                isAudioInit = true;
+            } catch (e) {
+                showToast("当前浏览器不支持高级音效");
+            }
+        }
+
+        function updateFilter(index, gainValue) {
+            if (!isAudioInit) return;
+            filters[index].gain.value = gainValue;
+        }
+
+        function applyPreset(name, btnElement) {
+            if (!isAudioInit) initAudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const values = presets[name];
+            values.forEach((val, idx) => {
+                const slider = document.querySelector(`input[data-index="${idx}"]`);
+                const label = document.getElementById(`db-${idx}`);
+                slider.value = val;
+                updateDbDisplay(label, val);
+                updateFilter(idx, val);
+            });
+
+            clearActivePreset();
+            if(btnElement) btnElement.classList.add('active');
+            saveSettings(); // 保存预设状态
+            showToast(`已切换至: ${name}模式`);
+        }
+
+        function clearActivePreset() {
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        }
+
+        document.getElementById('resetEqBtn').onclick = () => {
+            applyPreset('默认', document.querySelector('.preset-btn'));
+        };
+
+        // --- 画质调节核心 ---
+        const videoSettings = {
+            brightness: 100,
+            contrast: 100,
+            saturate: 100,
+            hue: 0,
+            blur: 0
+        };
+
+        function initVideoAdjustUI() {
+            const ids = ['brightness', 'contrast', 'saturate', 'hue', 'blur'];
+            const units = {'brightness': '%', 'contrast': '%', 'saturate': '%', 'hue': 'deg', 'blur': 'px'};
+            
+            ids.forEach(id => {
+                const slider = document.getElementById(`range-${id}`);
+                const label = document.getElementById(`val-${id}`);
+                
+                slider.addEventListener('input', (e) => {
+                    const val = e.target.value;
+                    videoSettings[id] = val;
+                    label.textContent = val + units[id];
+                    applyVideoFilters();
+                    saveSettings(); // 自动保存
+                });
+            });
+
+            document.getElementById('resetVideoBtn').onclick = () => {
+                videoSettings.brightness = 100;
+                videoSettings.contrast = 100;
+                videoSettings.saturate = 100;
+                videoSettings.hue = 0;
+                videoSettings.blur = 0;
+                
+                // 更新 UI
+                ids.forEach(id => {
+                    document.getElementById(`range-${id}`).value = videoSettings[id];
+                    document.getElementById(`val-${id}`).textContent = videoSettings[id] + units[id];
+                });
+                applyVideoFilters();
+                saveSettings();
+                showToast("画质已重置");
+            };
+        }
+
+        function applyVideoFilters() {
+            const f = videoSettings;
+            const filterString = `
+                brightness(${f.brightness}%) 
+                contrast(${f.contrast}%) 
+                saturate(${f.saturate}%) 
+                hue-rotate(${f.hue}deg) 
+                blur(${f.blur}px)
+            `;
+            videoPlayer.style.filter = filterString;
+        }
+
+        // --- 本地存储 (LocalStorage) ---
+        function saveSettings() {
+            const eqValues = [];
+            for(let i=0; i<15; i++) {
+                eqValues.push(parseInt(document.querySelector(`input[data-index="${i}"]`).value));
+            }
+            
+            const data = {
+                eq: eqValues,
+                video: videoSettings
+            };
+            localStorage.setItem('flowPlayerSettings', JSON.stringify(data));
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('flowPlayerSettings');
+            if (!saved) return;
+
+            try {
+                const data = JSON.parse(saved);
+                
+                // 恢复 EQ
+                if (data.eq && data.eq.length === 15) {
+                    data.eq.forEach((val, idx) => {
+                        const slider = document.querySelector(`input[data-index="${idx}"]`);
+                        const label = document.getElementById(`db-${idx}`);
+                        if(slider) {
+                            slider.value = val;
+                            updateDbDisplay(label, val);
+                            updateFilter(idx, val);
+                        }
+                    });
+                }
+
+                // 恢复视频画质
+                if (data.video) {
+                    const ids = ['brightness', 'contrast', 'saturate', 'hue', 'blur'];
+                    const units = {'brightness': '%', 'contrast': '%', 'saturate': '%', 'hue': 'deg', 'blur': 'px'};
+                    
+                    Object.keys(data.video).forEach(key => {
+                        if (videoSettings.hasOwnProperty(key)) {
+                            videoSettings[key] = data.video[key];
+                            const slider = document.getElementById(`range-${key}`);
+                            const label = document.getElementById(`val-${key}`);
+                            if(slider) {
+                                slider.value = videoSettings[key];
+                                label.textContent = videoSettings[key] + units[key];
+                            }
+                        }
+                    });
+                    applyVideoFilters();
+                }
+            } catch (e) {
+                console.error("加载设置失败", e);
+            }
+        }
+
+        // --- 事件监听与业务逻辑 ---
+        toggleEqBtn.addEventListener('click', () => {
+            eqPanel.classList.toggle('active');
+            videoPanel.classList.remove('active');
+            toggleEqBtn.classList.toggle('active-toggle');
+            toggleVideoBtn.classList.remove('active-toggle');
+            if (!isAudioInit) initAudioContext();
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        });
+
+        toggleVideoBtn.addEventListener('click', () => {
+            videoPanel.classList.toggle('active');
+            eqPanel.classList.remove('active');
+            toggleVideoBtn.classList.toggle('active-toggle');
+            toggleEqBtn.classList.remove('active-toggle');
+        });
+
+        fileInput.addEventListener('change', function(e) {
+            const files = Array.from(e.target.files).filter(f => f.type.startsWith('video/'));
+            if (files.length === 0) return;
+            
+            // 如果是追加模式还是替换模式？这里简单处理为替换，但保留历史
+            playlist = files;
+            currentIdx = 0;
+            renderPlaylist();
+            loadAndPlay(0);
+            if (!isAudioInit) initAudioContext();
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            
+            showToast(`已加载 ${files.length} 个视频`);
+        });
+
+        function renderPlaylist() {
+            playlistContainer.innerHTML = '';
+            if (playlist.length === 0) {
+                playlistContainer.innerHTML = '<div style="padding:20px; text-align:center; color:#555;">等待导入...</div>';
+                return;
+            }
+
+            playlist.forEach((file, index) => {
+                const item = document.createElement('div');
+                item.className = 'playlist-item';
+                if (index === currentIdx) item.classList.add('active');
+                
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = `${index+1}. ${file.name}`;
+                nameSpan.style.flex = '1';
+                nameSpan.onclick = () => loadAndPlay(index);
+
+                const removeBtn = document.createElement('span');
+                removeBtn.className = 'remove-btn';
+                removeBtn.innerHTML = '&times;';
+                removeBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    removeFromPlaylist(index);
+                };
+
+                item.appendChild(nameSpan);
+                item.appendChild(removeBtn);
+                playlistContainer.appendChild(item);
+            });
+        }
+
+        function removeFromPlaylist(index) {
+            playlist.splice(index, 1);
+            if (playlist.length === 0) {
+                currentIdx = 0;
+                videoPlayer.pause();
+                videoPlayer.src = "";
+            } else {
+                if (currentIdx >= playlist.length) currentIdx = playlist.length - 1;
+                if (index < currentIdx) currentIdx--;
+                // 如果删除的是当前播放的，加载下一个
+                if (index === currentIdx || (index === playlist.length && index === currentIdx)) {
+                     loadAndPlay(currentIdx);
+                }
+            }
+            renderPlaylist();
+        }
+
+        // 防花屏逻辑
+        videoPlayer.addEventListener('pause', () => { lastPauseTime = Date.now(); });
+        videoPlayer.addEventListener('play', async () => {
+            const now = Date.now();
+            if ((now - lastPauseTime) > PAUSE_THRESHOLD && videoPlayer.currentTime > 0) {
+                const savedTime = videoPlayer.currentTime;
+                videoPlayer.currentTime = Math.max(0, savedTime - 0.1);
+                try { await videoPlayer.play(); } catch(e){}
+            }
+        });
+
+        function loadAndPlay(index) {
+            if (index >= playlist.length) index = 0;
+            if (index < 0) index = playlist.length - 1;
+            currentIdx = index;
+            const file = playlist[currentIdx];
+            if (videoPlayer.src) URL.revokeObjectURL(videoPlayer.src);
+            videoPlayer.src = URL.createObjectURL(file);
+            lastPauseTime = 0;
+            videoPlayer.load();
+            renderPlaylist(); 
+            videoPlayer.play().catch(e => showToast("请点击播放按钮开始"));
+        }
+
+        videoPlayer.addEventListener('ended', () => loadAndPlay(currentIdx + 1));
+
+        document.getElementById('pipBtn').addEventListener('click', async () => {
+            try {
+                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                else await videoPlayer.requestPictureInPicture();
+            } catch (err) { showToast("画中画功能不可用"); }
+        });
+
+        function showToast(msg) {
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        // 启动
+        createStars(); // 生成星星
+        initEqUI();
+        initVideoAdjustUI();
+        loadSettings(); // 页面加载时恢复设置
+    </script>
+</body>
+</html>
